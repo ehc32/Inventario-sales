@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserRole {
+  ADMIN
+  SUPERVISOR
+  VENDEDOR
+}
+
+enum ActivityType {
+  LOGIN
+  PRODUCT_CREATE
+  VENTA_REGISTRADA
+  TURNO_CERRADO
+  LOW_STOCK
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  MIXED
+}
+
+model Settings {
+  id              String  @id @default(cuid())
+  applicationName String
+  siteDescription String?
+  keywords        String?
+  contactEmail    String?
+  contactPhone    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model User {
+  id          String     @id @default(cuid())
+  username    String     @unique
+  email       String     @unique
+  fullname    String
+  passwordHash String
+  status      UserStatus @default(PENDING)
+  role        UserRole   @default(VENDEDOR)
+  lastSeen    DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  ventas      Venta[]
+  turnos      EntregaTurno[]
+  logs        ActivityLog[]
+}
+
+model Categoria {
+  id          String   @id @default(cuid())
+  nombre      String
+  descripcion String?
+  productos   Producto[]
+}
+
+model UnidadMedida {
+  id          String @id @default(cuid())
+  nombre      String
+  abreviatura String @unique
+  productos   Producto[]
+}
+
+model Producto {
+  id           String        @id @default(cuid())
+  nombre       String
+  descripcion  String?
+  categoriaId  String
+  unidadId     String
+  sku          String        @unique
+  gtin         String?       @unique
+  precio       Decimal       @db.Decimal(12,2)
+  stock        Int           @default(0)
+  reorderLevel Int           @default(0)
+
+  categoria    Categoria     @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  unidad       UnidadMedida  @relation(fields: [unidadId], references: [id], onDelete: Restrict)
+  barcodes     ProductoBarcode[]
+  detalles     VentaDetalle[]
+
+  @@index([categoriaId])
+  @@index([unidadId])
+}
+
+model ProductoBarcode {
+  id          String   @id @default(cuid())
+  productoId  String
+  barcode     String   @unique
+  barcodeType String
+
+  producto    Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@index([productoId])
+}
+
+model Cliente {
+  id             String   @id @default(cuid())
+  nombre         String
+  identificacion String   @unique
+  correo         String?
+  telefono       String?
+  ventas         Venta[]
+  createdAt      DateTime @default(now())
+}
+
+model Venta {
+  id           String        @id @default(cuid())
+  clienteId    String?
+  vendedorId   String
+  descuento    Decimal       @default(0) @db.Decimal(12,2)
+  valorTotal   Decimal       @db.Decimal(12,2)
+  paymentMethod PaymentMethod
+  cashAmount   Decimal?      @db.Decimal(12,2)
+  transferAmount Decimal?    @db.Decimal(12,2)
+  transferRef  String?
+  createdAt    DateTime      @default(now())
+
+  cliente      Cliente?      @relation(fields: [clienteId], references: [id])
+  vendedor     User          @relation(fields: [vendedorId], references: [id])
+  detalles     VentaDetalle[]
+}
+
+model VentaDetalle {
+  id            String   @id @default(cuid())
+  ventaId       String
+  productoId    String
+  cantidad      Int
+  precioUnitario Decimal  @db.Decimal(12,2)
+  subtotal      Decimal   @db.Decimal(12,2)
+
+  venta         Venta     @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  producto      Producto  @relation(fields: [productoId], references: [id])
+
+  @@index([ventaId])
+  @@index([productoId])
+}
+
+model EntregaTurno {
+  id              String   @id @default(cuid())
+  usuarioId       String
+  totalVentas     Decimal  @db.Decimal(12,2)
+  pagos           Decimal  @db.Decimal(12,2)
+  saldoFinalCaja  Decimal  @db.Decimal(12,2)
+  createdAt       DateTime @default(now())
+
+  usuario         User     @relation(fields: [usuarioId], references: [id])
+}
+
+model ActivityLog {
+  id          String       @id @default(cuid())
+  description String
+  type        ActivityType
+  userId      String?
+  date        DateTime     @default(now())
+
+  user        User?        @relation(fields: [userId], references: [id])
+}
+
+model VerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
